@@ -1,0 +1,53 @@
+{
+  "terrain_bounds": {
+    "min": [
+      -1593.7605257034302,
+      -50.872467041015625,
+      -1593.7045288085935
+    ],
+    "max": [
+      1883.7605257034302,
+      150.5991973876953,
+      1492.1737670898438
+    ]
+  },
+  "district_bounds": {
+    "Apex Bay": {
+      "min_x": -533.47,
+      "max_x": 1500.21,
+      "min_z": 23.69,
+      "max_z": 518.49
+    },
+    "Grand East": {
+      "min_x": -627.02,
+      "max_x": 1593.76,
+      "min_z": -1120.6,
+      "max_z": -388.65
+    },
+    "Grand West": {
+      "min_x": -87.3,
+      "max_x": 1054.04,
+      "min_z": 657.24,
+      "max_z": 1394.19
+    },
+    "Mansion Estate": {
+      "min_x": -1316.15,
+      "max_x": -1014.63,
+      "min_z": 117.93,
+      "max_z": 424.26
+    },
+    "Science District": {
+      "min_x": -1384.03,
+      "max_x": -946.75,
+      "min_z": 628.49,
+      "max_z": 1422.94
+    },
+    "Smart City": {
+      "min_x": -1593.76,
+      "max_x": -737.02,
+      "min_z": -1422.94,
+      "max_z": -86.31
+    }
+  },
+  "notes": "Top-down bounds from the merged GLB. This preview shows district placement, not road centerlines or gameplay navigation."
+}
