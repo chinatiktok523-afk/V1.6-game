@@ -78,7 +78,7 @@ define(['./workbox-cca9a3a2'], (function (workbox) { 'use strict';
    */
   workbox.precacheAndRoute([{
     "url": "index.html",
-    "revision": "0.5o4koihomg"
+    "revision": "0.s2nfsf4a7lo"
   }], {});
   workbox.cleanupOutdatedCaches();
   workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html"), {
@@ -89,6 +89,15 @@ define(['./workbox-cca9a3a2'], (function (workbox) { 'use strict';
     "cacheName": "apex-local-assets",
     plugins: [new workbox.RangeRequestsPlugin(), new workbox.ExpirationPlugin({
       maxEntries: 64,
+      maxAgeSeconds: 31536000
+    }), new workbox.CacheableResponsePlugin({
+      statuses: [0, 200]
+    })]
+  }), 'GET');
+  workbox.registerRoute(/\/assets\/(world|vehicles)\/.*\.(bin|json|glb)$/i, new workbox.CacheFirst({
+    "cacheName": "apex-3d-assets",
+    plugins: [new workbox.ExpirationPlugin({
+      maxEntries: 48,
       maxAgeSeconds: 31536000
     }), new workbox.CacheableResponsePlugin({
       statuses: [0, 200]

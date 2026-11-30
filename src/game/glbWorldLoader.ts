@@ -294,13 +294,25 @@ function buildWalkableAndColliders(root: THREE.Group): {
         }
       }
 
+      const minX = ix0;
+      const maxX = ix0 + w;
+      const minZ = iz0;
+      const maxZ = iz0 + d;
       colliders.push({
-        minX: ix0,
-        maxX: ix0 + w,
+        minX,
+        maxX,
         minY: bucket.minY,
         maxY: bucket.maxY,
-        minZ: iz0,
-        maxZ: iz0 + d,
+        minZ,
+        maxZ,
+        cx: (minX + maxX) * 0.5,
+        cz: (minZ + maxZ) * 0.5,
+        halfW: w * 0.5,
+        halfD: d * 0.5,
+        rotY: 0,
+        cosY: 1,
+        sinY: 0,
+        surface: 'concrete',
       });
     }
   }
@@ -389,6 +401,115 @@ export function queryGlbGroundHeight(
   return found ? bestY : null;
 }
 
+interface WorldChunksManifest {
+  format: 'gzip-glb' | 'raw-glb';
+  chunks: string[];
+  totalCompressedBytes: number;
+  totalRawBytes: number;
+}
+
+async function readResponseWithProgress(
+  resp: Response,
+  onDelta: (bytes: number) => void,
+): Promise<Uint8Array> {
+  if (!resp.body) {
+    const ab = await resp.arrayBuffer();
+    onDelta(ab.byteLength);
+    return new Uint8Array(ab);
+  }
+  const reader = resp.body.getReader();
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      parts.push(value);
+      total += value.byteLength;
+      onDelta(value.byteLength);
+    }
+  }
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (let i = 0; i < parts.length; i++) {
+    out.set(parts[i], off);
+    off += parts[i].byteLength;
+  }
+  return out;
+}
+
+async function fetchWorldGlbBuffer(
+  url: string,
+  onProgress?: (fraction: number) => void,
+): Promise<ArrayBuffer> {
+  const manifestUrl = url.replace(/\.glb(?:\?.*)?$/i, '.chunks.json');
+  if (manifestUrl !== url) {
+    try {
+      const mResp = await fetch(manifestUrl);
+      if (mResp.ok) {
+        const manifest = (await mResp.json()) as WorldChunksManifest;
+        if (Array.isArray(manifest.chunks) && manifest.chunks.length > 0) {
+          const totalBytes = Math.max(1, manifest.totalCompressedBytes || 1);
+          let receivedBytes = 0;
+          const chunkArrays = await Promise.all(
+            manifest.chunks.map(async (chunkUrl) => {
+              const cResp = await fetch(chunkUrl);
+              if (!cResp.ok) {
+                throw new Error(`HTTP ${cResp.status} loading ${chunkUrl}`);
+              }
+              return readResponseWithProgress(cResp, (delta) => {
+                receivedBytes += delta;
+                onProgress?.(Math.min(0.82, (receivedBytes / totalBytes) * 0.82));
+              });
+            }),
+          );
+
+          const combinedSize = chunkArrays.reduce((sum, arr) => sum + arr.byteLength, 0);
+          const merged = new Uint8Array(combinedSize);
+          let off = 0;
+          for (let i = 0; i < chunkArrays.length; i++) {
+            merged.set(chunkArrays[i], off);
+            off += chunkArrays[i].byteLength;
+          }
+
+          if (manifest.format === 'gzip-glb') {
+            if (typeof DecompressionStream === 'undefined') {
+              throw new Error('Browser DecompressionStream API unavailable for gzip-glb world');
+            }
+            const ds = new DecompressionStream('gzip');
+            const decompressedStream = new Blob([merged]).stream().pipeThrough(ds);
+            const buffer = await new Response(decompressedStream).arrayBuffer();
+            onProgress?.(0.86);
+            return buffer;
+          }
+
+          onProgress?.(0.86);
+          return merged.buffer;
+        }
+      }
+    } catch (manifestErr) {
+      console.warn('Chunked world manifest load failed, falling back to single GLB:', manifestErr);
+    }
+  }
+
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error(`HTTP ${resp.status} loading ${url}`);
+
+  const total = Number(resp.headers.get('content-length') || 0);
+  if (resp.body && total > 0 && onProgress) {
+    let received = 0;
+    const merged = await readResponseWithProgress(resp, (delta) => {
+      received += delta;
+      onProgress(Math.min(0.85, (received / total) * 0.85));
+    });
+    return merged.buffer.slice(merged.byteOffset, merged.byteOffset + merged.byteLength) as ArrayBuffer;
+  }
+
+  const buffer = await resp.arrayBuffer();
+  onProgress?.(0.85);
+  return buffer;
+}
+
 export async function preloadWorldGlb(
   url = './assets/world/reorganized_open_world_v1.glb',
   onProgress?: (fraction: number) => void,
@@ -408,35 +529,7 @@ export async function preloadWorldGlb(
 
   loadingPromise = (async () => {
     try {
-      const resp = await fetch(url);
-      if (!resp.ok) throw new Error(`HTTP ${resp.status} loading ${url}`);
-
-      let buffer: ArrayBuffer;
-      const total = Number(resp.headers.get('content-length') || 0);
-      if (resp.body && total > 0 && onProgress) {
-        const reader = resp.body.getReader();
-        const chunks: Uint8Array[] = [];
-        let received = 0;
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          if (value) {
-            chunks.push(value);
-            received += value.byteLength;
-            onProgress(Math.min(0.85, (received / total) * 0.85));
-          }
-        }
-        const merged = new Uint8Array(received);
-        let offset = 0;
-        for (let i = 0; i < chunks.length; i++) {
-          merged.set(chunks[i], offset);
-          offset += chunks[i].byteLength;
-        }
-        buffer = merged.buffer;
-      } else {
-        buffer = await resp.arrayBuffer();
-        onProgress?.(0.85);
-      }
+      const buffer = await fetchWorldGlbBuffer(url, onProgress);
 
       const loader = new GLTFLoader();
       const gltf = await loader.parseAsync(buffer, './assets/world/');

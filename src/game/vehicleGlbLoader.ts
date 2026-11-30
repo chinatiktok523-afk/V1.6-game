@@ -273,8 +273,9 @@ function attachCockpitDisplays(
       const vidDisplay = displays.createVideoDisplayMaterial(MAIN_SCREEN_VIDEO_PLAYLIST, 'car_second_lcd');
       secondLcdEntry = vidDisplay.entry;
       secondLcdEntry.vehicleId = id;
-      secondLcdEntry.maxAudioDist = 14;
-      secondLcdEntry.maxVolume = 0.24;
+      secondLcdEntry.audioMode = 'vehicle_lcd';
+      secondLcdEntry.audioRangeMeters = 14;
+      secondLcdEntry.maxAudioVolume = 0.24;
 
       const lcdBezel = new THREE.Mesh(
         new THREE.BoxGeometry(0.56, 0.29, 0.022),
@@ -409,6 +410,9 @@ function buildFromCachedGlb(
         headlightMeshes.push(obj);
         hitMeshes.push(obj);
       } else if (nm.startsWith('taillight_')) {
+        if (isTwoWheeler && kind !== 'electric_scooter' && obj.position.z > 0.95) {
+          obj.position.z = 0.805;
+        }
         obj.userData.vehiclePart = 'taillight';
         obj.userData.origMaterial = obj.material;
         obj.userData.lightBroken = false;
@@ -452,6 +456,16 @@ function buildFromCachedGlb(
           tinted.color.setHex(bikePal.neonHex);
           tinted.userData.isSharedGlbResource = false;
           obj.material = tinted;
+        } else if (
+          m instanceof THREE.MeshStandardMaterial &&
+          m.color.g > 0.82 &&
+          m.color.r < 0.22 &&
+          m.color.b < 0.38
+        ) {
+          const tinted = m.clone();
+          tinted.color.setHex(bikePal.neonHex);
+          tinted.userData.isSharedGlbResource = false;
+          obj.material = tinted;
         }
       }
     }
@@ -472,6 +486,86 @@ function buildFromCachedGlb(
 
   if (!mainRotor && auxRotors.length > 0) {
     mainRotor = auxRotors[0];
+  }
+
+  // digital_bike_realistic.glb & future_bike_realistic.glb only export 4cm axle caps inside wheel_0/wheel_1;
+  // attach realistic sportbike tires, alloy rims, brake rotors & neon rim halos and ground to Y=0.
+  if (isTwoWheeler && wheels.length > 0) {
+    const _wBox = new THREE.Box3();
+    const _wSize = new THREE.Vector3();
+    let attachedBikeTires = false;
+    const neonHex = bikePal ? bikePal.neonHex : kind === 'future_bike' ? 0x0ea5e9 : 0x1aff66;
+
+    wheels.forEach((w, wheelIdx) => {
+      _wBox.setFromObject(w);
+      _wBox.getSize(_wSize);
+      const maxDim = Math.max(_wSize.x, _wSize.y, _wSize.z);
+      if (maxDim < 0.16) {
+        attachedBikeTires = true;
+        const isRear = wheelIdx === 1;
+        const tireRadius = isRear ? 0.39 : 0.37;
+        const tireWidth = isRear ? 0.17 : 0.135;
+
+        const tireGeo = new THREE.CylinderGeometry(tireRadius, tireRadius, tireWidth, 24);
+        tireGeo.rotateZ(Math.PI * 0.5);
+        tireGeo.userData.isSharedGlbResource = false;
+        const tireMat = new THREE.MeshStandardMaterial({
+          color: 0x111827,
+          roughness: 0.78,
+          metalness: 0.1,
+        });
+        tireMat.userData.isSharedGlbResource = false;
+        const tireMesh = new THREE.Mesh(tireGeo, tireMat);
+        tireMesh.castShadow = !isSoftwareGl;
+        tireMesh.receiveShadow = true;
+
+        const rimGeo = new THREE.CylinderGeometry(tireRadius * 0.68, tireRadius * 0.68, tireWidth + 0.008, 18);
+        rimGeo.rotateZ(Math.PI * 0.5);
+        rimGeo.userData.isSharedGlbResource = false;
+        const rimMat = new THREE.MeshStandardMaterial({
+          color: 0x334155,
+          roughness: 0.34,
+          metalness: 0.78,
+        });
+        rimMat.userData.isSharedGlbResource = false;
+        const rimMesh = new THREE.Mesh(rimGeo, rimMat);
+
+        const rotorGeo = new THREE.CylinderGeometry(tireRadius * 0.52, tireRadius * 0.52, tireWidth + 0.018, 16);
+        rotorGeo.rotateZ(Math.PI * 0.5);
+        rotorGeo.userData.isSharedGlbResource = false;
+        const rotorMat = new THREE.MeshStandardMaterial({
+          color: 0x94a3b8,
+          roughness: 0.24,
+          metalness: 0.88,
+        });
+        rotorMat.userData.isSharedGlbResource = false;
+        const rotorMesh = new THREE.Mesh(rotorGeo, rotorMat);
+
+        const haloGeo = new THREE.TorusGeometry(tireRadius * 0.69, 0.014, 8, 28);
+        haloGeo.rotateY(Math.PI * 0.5);
+        haloGeo.userData.isSharedGlbResource = false;
+        const haloMat = new THREE.MeshBasicMaterial({
+          color: neonHex,
+          toneMapped: false,
+        });
+        haloMat.userData.isSharedGlbResource = false;
+        const haloL = new THREE.Mesh(haloGeo, haloMat);
+        haloL.position.x = -tireWidth * 0.505;
+        const haloR = new THREE.Mesh(haloGeo, haloMat);
+        haloR.position.x = tireWidth * 0.505;
+
+        w.add(tireMesh, rimMesh, rotorMesh, haloL, haloR);
+      }
+    });
+
+    if (attachedBikeTires) {
+      root.updateMatrixWorld(true);
+      const _rootBox = new THREE.Box3().setFromObject(root);
+      if (Number.isFinite(_rootBox.min.y) && Math.abs(_rootBox.min.y) > 0.002) {
+        root.position.y -= _rootBox.min.y;
+        root.updateMatrixWorld(true);
+      }
+    }
   }
 
   const wheelRadii: number[] = [];

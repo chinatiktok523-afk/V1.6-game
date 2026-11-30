@@ -32,8 +32,8 @@ export const REORG_LOBBY_STAGE = {
   soldierZ: -274 + WORLD_DISTRICT_SHIFTS.mansion.dz, // 324.93
   bikeX: WORLD_DISTRICT_SHIFTS.mansion.dx + 1.35,
   bikeZ: -274 + WORLD_DISTRICT_SHIFTS.mansion.dz - 0.35, // 324.58
-  droneCenterX: WORLD_DISTRICT_SHIFTS.apexBay.dx, // 207.816
-  droneCenterZ: WORLD_DISTRICT_SHIFTS.apexBay.dz, // 263.695
+  droneCenterX: 590,
+  droneCenterZ: 264,
 } as const;
 
 export function shiftCoord(x: number, z: number, district: DistrictKey): { x: number; z: number } {

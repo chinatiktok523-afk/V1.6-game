@@ -34,7 +34,7 @@ import {
   type VehicleRefuelTracker,
 } from './simulatorSystems';
 import { HOSPITAL_ELEVATOR_INFO } from './newCityDistrict';
-import { type CompiledPropMats } from './urbanProps';
+import { createPropPbrMaterials, type CompiledPropMats } from './urbanProps';
 import { buildAk47RifleGroup, type MaterialLibrary } from './models';
 import { getSharedCrackedGlassTexture, VEHICLE_SPECS, type VehicleGlassPane } from './vehicles';
 import { buildVehicleFromGlbOrRig } from './vehicleGlbLoader';
@@ -1984,6 +1984,8 @@ function buildModernVehicleMesh(
   let lightBarMeshes: [THREE.Mesh, THREE.Mesh] | undefined;
   let driverSeatGroup: THREE.Group | undefined;
 
+  const specBodyH = kind === 'police' ? 1.48 : Math.max(1.38, spec.driverSeatOffset[1] + 0.48);
+
   if (kind === 'police') {
     const lbGeo = new THREE.BoxGeometry(0.52, 0.15, 0.26);
     const lbMatA = new THREE.MeshBasicMaterial({ color: 0xef4444 });
@@ -1991,9 +1993,9 @@ function buildModernVehicleMesh(
     geometriesOut.push(lbGeo);
     materialsOut.push(lbMatA, lbMatB);
     const mA = new THREE.Mesh(lbGeo, lbMatA);
-    mA.position.set(-0.29, spec.bodyH + 0.08, -0.15);
+    mA.position.set(-0.29, specBodyH + 0.08, -0.15);
     const mB = new THREE.Mesh(lbGeo, lbMatB);
-    mB.position.set(0.29, spec.bodyH + 0.08, -0.15);
+    mB.position.set(0.29, specBodyH + 0.08, -0.15);
     root.add(mA, mB);
     lightBarMeshes = [mA, mB];
   }
@@ -2049,7 +2051,7 @@ function buildModernVehicleMesh(
     driverSeatGroup,
     originalMats,
     colW: spec.bodyW,
-    colH: spec.bodyH,
+    colH: specBodyH,
     colD: spec.bodyL,
   };
 }

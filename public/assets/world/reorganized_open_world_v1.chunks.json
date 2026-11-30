@@ -1,0 +1,9 @@
+{
+  "format": "gzip-glb",
+  "chunks": [
+    "./assets/world/world_chunk_0.bin",
+    "./assets/world/world_chunk_1.bin"
+  ],
+  "totalCompressedBytes": 13928746,
+  "totalRawBytes": 51002788
+}

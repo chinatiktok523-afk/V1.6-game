@@ -74,6 +74,20 @@ export default defineConfig(() => {
                 },
               },
             },
+            {
+              urlPattern: /\/assets\/(world|vehicles)\/.*\.(bin|json|glb)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'apex-3d-assets',
+                expiration: {
+                  maxEntries: 48,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
           ],
         },
         devOptions: {

@@ -124,6 +124,14 @@ import {
   type ScienceDomeId,
   type ScienceLabDepartmentId,
 } from './scienceDistrictSystems';
+import { preloadWorldGlb } from './glbWorldLoader';
+import { preloadAllVehicleGlbs } from './vehicleGlbLoader';
+import {
+  REORG_LOBBY_STAGE,
+  REORG_WORLD_BOUNDS,
+  WORLD_DISTRICT_SHIFTS,
+  shiftCoord,
+} from './worldDistrictLayout';
 
 // Pre-allocated math helpers (zero GC inside animation loop)
 const _v1 = new THREE.Vector3();
@@ -434,8 +442,16 @@ export class ShooterEngine {
   private lobbyWeaponInspectYaw = 0.65;
   private lobbyWeaponInspectPitch = 0.14;
   private lobbyPreviewItem: WeaponId | 'grenade' = 'm4a1';
-  private lobbyCamPos = new THREE.Vector3(-4.6, 2.2, 19.6);
-  private lobbyCamLook = new THREE.Vector3(-8.0, 1.15, 14.0);
+  private lobbyCamPos = new THREE.Vector3(
+    REORG_LOBBY_STAGE.soldierX + 2.6,
+    2.2,
+    REORG_LOBBY_STAGE.soldierZ + 5.25,
+  );
+  private lobbyCamLook = new THREE.Vector3(
+    REORG_LOBBY_STAGE.soldierX + 0.45,
+    1.18,
+    REORG_LOBBY_STAGE.soldierZ - 3.6,
+  );
   private lobbyCamInitialized = false;
   private lobbyShowcaseGroup = new THREE.Group();
   private lobbyBikeGroup: THREE.Group | null = null;
@@ -708,7 +724,10 @@ export class ShooterEngine {
   };
   private swimStrokeTimer = 0;
   private underwaterFogBlend = 0;
-  private droneCenter = new THREE.Vector2(8, 0);
+  private droneCenter = new THREE.Vector2(
+    REORG_LOBBY_STAGE.droneCenterX,
+    REORG_LOBBY_STAGE.droneCenterZ,
+  );
   private droneZoom = 1.0;
   private droneOrbitYaw = 0.72;
   private customDropTarget: CustomDropTarget | null = null;
@@ -846,8 +865,8 @@ export class ShooterEngine {
     await this.yieldFrame();
     if (this.disposed) return;
 
-    // 1. Ensure loading visual + audio sample bank are genuinely loaded with timeout safety
-    report(10, 'Loading Assets', 'Caching loading screen & weapon sound bank...');
+    // 1. Preload loading art, audio bank, reorganized open-world GLB, and all 30 vehicle GLBs
+    report(10, 'Loading Assets', 'Caching loading screen, audio & 3D GLB assets...');
     const preloadArt = new Promise<void>((resolve) => {
       const img = new Image();
       const t = window.setTimeout(resolve, 3500);
@@ -865,8 +884,16 @@ export class ShooterEngine {
     await Promise.all([
       preloadArt,
       soundEngine.preloadAllSamples((loaded, total, label) => {
-        const pct = 12 + (loaded / Math.max(1, total)) * 34;
+        const pct = 10 + (loaded / Math.max(1, total)) * 12;
         report(pct, 'Loading Audio Bank', `${label} (${loaded}/${total})`);
+      }),
+      preloadWorldGlb('./assets/world/reorganized_open_world_v1.glb', (frac) => {
+        const pct = 22 + frac * 20;
+        report(pct, 'Loading Open World', `Streaming 3D City & Terrain (${Math.round(frac * 100)}%)`);
+      }),
+      preloadAllVehicleGlbs((loaded, total, kind) => {
+        const pct = 42 + (loaded / Math.max(1, total)) * 14;
+        report(pct, 'Loading 3D Fleet', `Vehicle GLB: ${kind} (${loaded}/${total})`);
       }),
     ]);
     if (this.disposed) return;
@@ -874,7 +901,7 @@ export class ShooterEngine {
     const gfxInit = resolveGraphicsProfile(this.hudSettings, this.isSoftwareGl);
     const wantReflections = gfxInit.reflectionQuality !== 'off' || this.isSoftwareGl;
     if (wantReflections) {
-      report(50, 'Lighting & IBL', 'Baking studio environment reflection map...');
+      report(57, 'Lighting & IBL', 'Baking studio environment reflection map...');
       await this.yieldFrame();
       if (this.disposed) return;
       const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -892,7 +919,7 @@ export class ShooterEngine {
     const texQ = gfxInit.textureQuality;
     this.builtQuality = q;
     this.builtTextureQuality = texQ;
-    report(62, 'Procedural Textures', `Generating ${texQ.toUpperCase()} surface maps...`);
+    report(64, 'Procedural Textures', `Generating ${texQ.toUpperCase()} surface maps...`);
     await this.yieldFrame();
     if (this.disposed) return;
 
@@ -1340,7 +1367,11 @@ export class ShooterEngine {
     this.lobbyShowcaseGroup.add(grenadeMesh);
     this.lobbyWeaponMeshes.grenade = grenadeMesh;
 
-    this.lobbyShowcaseGroup.position.set(-8.0, 6.8, 14.0);
+    this.lobbyShowcaseGroup.position.set(
+      REORG_LOBBY_STAGE.soldierX,
+      6.8,
+      REORG_LOBBY_STAGE.soldierZ,
+    );
     this.lobbyShowcaseGroup.visible = this.phase === 'menu' && this.lobbyViewMode === 'weapon';
     this.scene.add(this.lobbyShowcaseGroup);
     this.buildLobbyBikeShowcase();
@@ -1376,8 +1407,10 @@ export class ShooterEngine {
     plinthRing.position.y = 0.03;
     bikeContainer.add(plinthRing);
 
-    const gy = this.arena ? this.arena.groundHeightAt(-5.4, 13.8) : 0;
-    bikeContainer.position.set(-5.4, gy, 13.8);
+    const bikeX = REORG_LOBBY_STAGE.bikeX;
+    const bikeZ = REORG_LOBBY_STAGE.bikeZ;
+    const gy = this.arena ? this.arena.groundHeightAt(bikeX, bikeZ) : 0;
+    bikeContainer.position.set(bikeX, gy, bikeZ);
     bikeContainer.visible = this.phase === 'menu' && (this.lobbyViewMode === 'bike' || this.lobbyViewMode === 'overview');
     this.scene.add(bikeContainer);
     this.lobbyBikeGroup = bikeContainer;
@@ -1854,6 +1887,7 @@ export class ShooterEngine {
     }
 
     this.phase = 'playing';
+    this.refreshDropBeacon();
     this.updateCameraRigVisibility();
     this.snapCameraAndRigImmediate();
     if (this.initialized) {
@@ -2164,18 +2198,19 @@ export class ShooterEngine {
   ): void {
     const sd = this.arena?.scienceDistrict;
     if (!sd) return;
-    const moveInside = (x: number, y: number, z: number, yaw = 0) => {
+    const moveInside = (lx: number, ly: number, lz: number, yaw = 0) => {
+      const p = shiftCoord(lx, lz, 'scienceDistrict');
       this.seatedSpot = null;
       this.slideTimer = 0;
       this.isCrouchToggle = false;
       this.breachTimer = 0;
       this.playerVel.set(0, 0, 0);
-      this.playerPos.set(x, y, z);
+      this.playerPos.set(p.x, ly, p.z);
       this.yaw = yaw;
       this.targetYaw = yaw;
-      this.smoothedGroundY = y;
+      this.smoothedGroundY = ly;
       this.smoothedEyeOffset = 1.62;
-      this.smoothedEyeY = y + 1.62;
+      this.smoothedEyeY = ly + 1.62;
       this.isGrounded = true;
       this.snapCameraAndRigImmediate();
     };
@@ -2575,7 +2610,7 @@ export class ShooterEngine {
     let needsMapRebuild = false;
     if (config.mapId && config.mapId !== this.mapId) {
       this.mapId = config.mapId;
-      this.droneCenter.set(0, 0);
+      this.droneCenter.set(REORG_LOBBY_STAGE.droneCenterX, REORG_LOBBY_STAGE.droneCenterZ);
       this.droneZoom = 1;
       this.droneOrbitYaw = 0.65;
       needsMapRebuild = true;
@@ -2613,11 +2648,12 @@ export class ShooterEngine {
     focusZ?: number;
     zoom?: number;
   }) {
-    const minXBound = -1120;
-    const maxXBound = 1440;
-    const maxZBound = 280;
+    const minXBound = REORG_WORLD_BOUNDS.minX;
+    const maxXBound = REORG_WORLD_BOUNDS.maxX;
+    const minZBound = REORG_WORLD_BOUNDS.minZ;
+    const maxZBound = REORG_WORLD_BOUNDS.maxZ;
     if (opts.focusX !== undefined) this.droneCenter.x = THREE.MathUtils.clamp(opts.focusX, minXBound, maxXBound);
-    if (opts.focusZ !== undefined) this.droneCenter.y = THREE.MathUtils.clamp(opts.focusZ, -maxZBound, maxZBound);
+    if (opts.focusZ !== undefined) this.droneCenter.y = THREE.MathUtils.clamp(opts.focusZ, minZBound, maxZBound);
     if (opts.panX !== undefined || opts.panZ !== undefined) {
       const cos = Math.cos(this.droneOrbitYaw);
       const sin = Math.sin(this.droneOrbitYaw);
@@ -2630,7 +2666,7 @@ export class ShooterEngine {
       );
       this.droneCenter.y = THREE.MathUtils.clamp(
         this.droneCenter.y + (px * sin + pz * cos) * this.droneZoom,
-        -maxZBound,
+        minZBound,
         maxZBound,
       );
     }
@@ -3966,13 +4002,18 @@ export class ShooterEngine {
       ) {
         return MANSION_POOL_BOUNDS.waterY;
       }
-      if (x >= -265 && x <= -24 && Math.abs(z - 166) <= 10.5) return -0.95;
-      if (x >= 558 && x <= 784 && Math.abs(z) <= 335) return -0.45;
-      if (x >= -440 && x <= -268 && Math.abs(z) <= 335) return -0.45;
-      const dxLake = x + 216;
-      const dzLake = z + 158;
+      const abX = x - WORLD_DISTRICT_SHIFTS.apexBay.dx;
+      const abZ = z - WORLD_DISTRICT_SHIFTS.apexBay.dz;
+      if (abX >= -265 && abX <= -24 && Math.abs(abZ - 166) <= 10.5) return -0.95;
+      if (abX >= 558 && abX <= 784 && Math.abs(abZ) <= 335) return -0.45;
+      const dxLake = abX + 216;
+      const dzLake = abZ + 158;
       if (dxLake * dxLake + dzLake * dzLake <= 17.5 * 17.5) return -0.75;
-      if (x >= 19 && x <= 33 && z >= 49.5 && z <= 57.0) return 0.16;
+      if (abX >= 19 && abX <= 33 && abZ >= 49.5 && abZ <= 57.0) return 0.16;
+
+      const gwX = x - WORLD_DISTRICT_SHIFTS.grandWest.dx;
+      const gwZ = z - WORLD_DISTRICT_SHIFTS.grandWest.dz;
+      if (gwX >= -440 && gwX <= -268 && Math.abs(gwZ) <= 335) return -0.45;
     }
     if (this.arena) {
       const gy = this.arena.groundHeightAt(x, z, -0.3);
@@ -3983,11 +4024,17 @@ export class ShooterEngine {
 
   private isSandZoneAt(x: number, z: number, gy: number): boolean {
     if (this.mapId !== 'simulator_city' || gy < -0.25) return false;
-    if (isOnMegaRoad(x, z) || isInsidePavedBuildingPad(x, z)) return false;
-    if (x >= 542 && x <= 576 && Math.abs(z) <= 335) return true;
-    if (((x >= -462 && x <= -424) || (x >= -286 && x <= -265)) && Math.abs(z) <= 335) return true;
-    if ((x < -895 && z > 35) || x <= -1135 || (Math.abs(z) > 292 && x < -265)) return true;
-    if ((x >= 780 && x <= 792) || (Math.abs(z) > 304 && x >= 740) || x > 1478) return true;
+    const abX = x - WORLD_DISTRICT_SHIFTS.apexBay.dx;
+    const abZ = z - WORLD_DISTRICT_SHIFTS.apexBay.dz;
+    if (isOnMegaRoad(abX, abZ) || isInsidePavedBuildingPad(abX, abZ)) return false;
+    if (abX >= 542 && abX <= 576 && Math.abs(abZ) <= 335) return true;
+    const gwX = x - WORLD_DISTRICT_SHIFTS.grandWest.dx;
+    const gwZ = z - WORLD_DISTRICT_SHIFTS.grandWest.dz;
+    if (((gwX >= -462 && gwX <= -424) || (gwX >= -286 && gwX <= -265)) && Math.abs(gwZ) <= 335) return true;
+    if ((gwX < -895 && gwZ > 35) || gwX <= -1135) return true;
+    const geX = x - WORLD_DISTRICT_SHIFTS.grandEast.dx;
+    const geZ = z - WORLD_DISTRICT_SHIFTS.grandEast.dz;
+    if ((geX >= 780 && geX <= 792) || (Math.abs(geZ) > 304 && geX >= 740) || geX > 1478) return true;
     return false;
   }
 
@@ -6433,8 +6480,8 @@ export class ShooterEngine {
     if (this.arena) {
       this.arena.update?.(dt, this.elapsedTime, this.camera.position, this.hudSettings.graphicsQuality);
       const clouds = this.arena.clouds;
-      const cloudMinX = this.mapId === 'simulator_city' ? -1240 : -150;
-      const cloudMaxX = this.mapId === 'simulator_city' ? 1520 : 210;
+      const cloudMinX = REORG_WORLD_BOUNDS.minX - 100;
+      const cloudMaxX = REORG_WORLD_BOUNDS.maxX + 100;
       for (let i = 0; i < clouds.length; i++) {
         const cl = clouds[i];
         const speed = (cl.userData.driftSpeed as number) || 1.0;
@@ -6443,8 +6490,10 @@ export class ShooterEngine {
       }
     }
 
-    const stageX = -8.0;
-    const stageZ = 14.0;
+    const stageX = REORG_LOBBY_STAGE.soldierX;
+    const stageZ = REORG_LOBBY_STAGE.soldierZ;
+    const bikeX = REORG_LOBBY_STAGE.bikeX;
+    const bikeZ = REORG_LOBBY_STAGE.bikeZ;
     const groundY = this.arena ? this.arena.groundHeightAt(stageX, stageZ) : 0;
 
     // Stage 3D Tactical Soldier in main courtyard road (rotatable, idle breathing & weapon stance)
@@ -6512,8 +6561,8 @@ export class ShooterEngine {
 
     if (this.lobbyBikeGroup) {
       this.lobbyBikeGroup.visible = isBikeView || this.lobbyViewMode === 'overview';
-      const bikeGroundY = this.arena ? this.arena.groundHeightAt(-5.4, 13.8) : groundY;
-      this.lobbyBikeGroup.position.set(-5.4, bikeGroundY, 13.8);
+      const bikeGroundY = this.arena ? this.arena.groundHeightAt(bikeX, bikeZ) : groundY;
+      this.lobbyBikeGroup.position.set(bikeX, bikeGroundY, bikeZ);
       this.lobbyBikeGroup.rotation.y = isBikeView
         ? -0.45 + this.lobbyInspectYaw + this.elapsedTime * 0.26
         : -0.68;
@@ -6528,24 +6577,24 @@ export class ShooterEngine {
       _camPos.set(stageX + 0.55 + orbitDrift, groundY + 1.32, stageZ + 3.4);
       _camTarget.set(stageX, groundY + 1.05, stageZ);
     } else if (isBikeView) {
-      const bikeGroundY = this.arena ? this.arena.groundHeightAt(-5.4, 13.8) : groundY;
+      const bikeGroundY = this.arena ? this.arena.groundHeightAt(bikeX, bikeZ) : groundY;
       const orbit = 0.62 + this.lobbyInspectYaw * 0.35;
       const dist = 3.3 * this.lobbyBikeZoom;
       _camPos.set(
-        -5.4 + Math.cos(orbit) * dist,
+        bikeX + Math.cos(orbit) * dist,
         bikeGroundY + 1.24 * this.lobbyBikeZoom + Math.sin(this.elapsedTime * 0.45) * 0.05,
-        13.8 + Math.sin(orbit) * dist,
+        bikeZ + Math.sin(orbit) * dist,
       );
-      _camTarget.set(-5.4, bikeGroundY + 0.52, 13.8);
+      _camTarget.set(bikeX, bikeGroundY + 0.52, bikeZ);
     } else if (this.lobbyViewMode === 'map') {
-      const baseDist = 115 * this.droneZoom;
-      const baseHeight = 62 * this.droneZoom;
+      const baseDist = 96 * this.droneZoom;
+      const baseHeight = 56 * this.droneZoom;
       const ang = this.droneOrbitYaw + this.elapsedTime * 0.05;
       const cx = this.droneCenter.x;
       const cz = this.droneCenter.y;
       const gy = this.arena ? this.arena.groundHeightAt(cx, cz) : 0;
       _camPos.set(cx + Math.cos(ang) * baseDist, gy + baseHeight, cz + Math.sin(ang) * baseDist);
-      _camTarget.set(cx, gy + 2.0, cz);
+      _camTarget.set(cx, gy + 6.0, cz);
     } else {
       // 'overview': Soldier & Cyber Bike framed cleanly inside the living Mega-World compound
       const camDriftX = Math.sin(this.elapsedTime * 0.28) * 0.55;
@@ -6554,7 +6603,7 @@ export class ShooterEngine {
       _camTarget.set(stageX + 0.45, groundY + 1.18, stageZ - 3.6);
     }
 
-    if (!this.lobbyCamInitialized) {
+    if (!this.lobbyCamInitialized || this.lobbyCamPos.distanceToSquared(_camPos) > 14400) {
       this.lobbyCamPos.copy(_camPos);
       this.lobbyCamLook.copy(_camTarget);
       this.lobbyCamInitialized = true;
@@ -8982,10 +9031,11 @@ export class ShooterEngine {
         const sc = scCtrl?.getState();
         if (!scCtrl || !sc) return undefined;
         let aimTarget: SmartCityAimTargetInfo | null = null;
+        const scCenter = shiftCoord(SMART_CITY_DOME.centerX, SMART_CITY_DOME.centerZ, 'smartCity');
         if (
           this.phase === 'playing' &&
           this.health > 0 &&
-          Math.hypot(this.playerPos.x - SMART_CITY_DOME.centerX, this.playerPos.z - SMART_CITY_DOME.centerZ) <= 175
+          Math.hypot(this.playerPos.x - scCenter.x, this.playerPos.z - scCenter.z) <= 175
         ) {
           if (this.smartCityAimTick++ % 2 === 0) {
             const targets = scCtrl.getShootableMeshes();
@@ -9024,7 +9074,10 @@ export class ShooterEngine {
         const sdCtrl = this.arena?.scienceDistrict;
         if (!sdCtrl) return undefined;
         const st = sdCtrl.getState();
-        const near = detectNearestScienceInteraction(this.playerPos.x, this.playerPos.z);
+        const near = detectNearestScienceInteraction(
+          this.playerPos.x - WORLD_DISTRICT_SHIFTS.scienceDistrict.dx,
+          this.playerPos.z - WORLD_DISTRICT_SHIFTS.scienceDistrict.dz,
+        );
         return {
           nearbyKind: near?.kind ?? null,
           nearbyLabel: near?.label ?? null,

@@ -46,6 +46,7 @@ import {
 } from './swimmingPhysics';
 import { getMegaWorldDistrictAt } from './simulatorSystems';
 import { DEFAULT_HUD_CONTROL_LAYOUT } from '../types';
+import { shiftCoord } from './worldDistrictLayout';
 
 test('default spawn starts inside Mansion courtyard facing north at the 4-level house', () => {
   assert.equal(MANSION_DEFAULT_SPAWN.id, 'sim_mansion');
@@ -140,11 +141,14 @@ test('motorized windows and physical dashboard engine ignition step smoothly and
 });
 
 test('dynamic pool depth slopes deeper and swimming physics floats, dives, and climbs out cleanly', () => {
-  const shallow = getMansionPoolBedDepth(22, -292);
-  const deep = getMansionPoolBedDepth(44, -292);
+  const shallowPt = shiftCoord(22, -292, 'mansion');
+  const deepPt = shiftCoord(44, -292, 'mansion');
+  const outsidePt = shiftCoord(0, -274, 'mansion');
+  const shallow = getMansionPoolBedDepth(shallowPt.x, shallowPt.z);
+  const deep = getMansionPoolBedDepth(deepPt.x, deepPt.z);
   assert.ok(shallow !== null && deep !== null);
   assert.ok(deep < shallow, `Expected deep end (${deep}) < shallow end (${shallow})`);
-  assert.equal(getMansionPoolBedDepth(0, -274), null);
+  assert.equal(getMansionPoolBedDepth(outsidePt.x, outsidePt.z), null);
 
   const swimState = { y: -1.8, vx: 0, vy: 0, vz: 0, isSwimming: false };
   const firstStep = stepSwimmingPhysics(
@@ -241,9 +245,10 @@ test('SOS beep flashes front and rear lights 3 times then turns lights off', () 
 });
 
 test('helicopter respawns at pad exactly 10 seconds after being taken and uses 4F rooftop coordinates', () => {
+  const helipad2Expected = shiftCoord(33, -377, 'mansion');
   assert.equal(MANSION_HELIPAD_COORDS.deckY, MANSION_ROOF_Y + 0.22);
-  assert.equal(MANSION_HELIPAD_2_COORDS.x, 33);
-  assert.equal(MANSION_HELIPAD_2_COORDS.z, -377);
+  assert.ok(Math.abs(MANSION_HELIPAD_2_COORDS.x - helipad2Expected.x) < 1e-3);
+  assert.ok(Math.abs(MANSION_HELIPAD_2_COORDS.z - helipad2Expected.z) < 1e-3);
   assert.equal(MANSION_HELIPAD_2_COORDS.deckY, MANSION_ROOF_Y + 0.22);
   assert.ok(HELICOPTER_PADS.some((p) => p.id === MANSION_HELIPAD_2_COORDS.id));
   assert.ok(MANSION_HELIPAD_COORDS.deckY > 17.0, '4F Rooftop helipad must sit on mansion roof');
@@ -270,11 +275,16 @@ test('helicopter respawns at pad exactly 10 seconds after being taken and uses 4
 });
 
 test('vehicle wheel surface offsets and distinct throttle-modulated engine audio targets work cleanly', () => {
-  assert.equal(getVehicleSurfaceOffsetY(-53, -334), 0.2); // Showroom marble plinth
-  assert.equal(getVehicleSurfaceOffsetY(-60, -340), 0.12); // Showroom deck
-  assert.equal(getVehicleSurfaceOffsetY(0, -260), 0.085); // Mansion driveway
-  assert.equal(getVehicleSurfaceOffsetY(0, 50), 0.094); // Central N/S avenue
-  assert.equal(getVehicleSurfaceOffsetY(40, -292), 0); // Pool interior stays sunken
+  const plinth = shiftCoord(-53, -334, 'mansion');
+  const deck = shiftCoord(-60, -340, 'mansion');
+  const driveway = shiftCoord(0, -260, 'mansion');
+  const poolPt = shiftCoord(40, -292, 'mansion');
+  const centralAve = shiftCoord(0, 50, 'apexBay');
+  assert.equal(getVehicleSurfaceOffsetY(plinth.x, plinth.z), 0.2); // Showroom marble plinth
+  assert.equal(getVehicleSurfaceOffsetY(deck.x, deck.z), 0.12); // Showroom deck
+  assert.equal(getVehicleSurfaceOffsetY(driveway.x, driveway.z), 0.085); // Mansion driveway
+  assert.equal(getVehicleSurfaceOffsetY(centralAve.x, centralAve.z), 0.094); // Central N/S avenue
+  assert.equal(getVehicleSurfaceOffsetY(poolPt.x, poolPt.z), 0); // Pool interior stays sunken
   // When helicopter sits above 4F helipad, rooftop deck offset applies on rooftop and does NOT pull ground traffic up
   assert.equal(getVehicleSurfaceOffsetY(MANSION_HELIPAD_COORDS.x, MANSION_HELIPAD_COORDS.z, 0), 0);
   assert.equal(

@@ -31,6 +31,7 @@ import {
   shouldFlattenNorthExpansion,
 } from './mansionSystems';
 import { getMegaWorldDistrictAt } from './simulatorSystems';
+import { shiftCoord } from './worldDistrictLayout';
 
 test('Consolidated Glass-Domed Smart City sits cleanly near Mansion & Garage with zero overlaps', () => {
   // Mansion & Garage interior must NEVER be classified inside Smart City
@@ -88,7 +89,8 @@ test('Single exploration road links Mansion Garage wall opening through Dome Gat
   assert.equal(getSmartCityDistrictAt(-120, -525), 'Smart City Downtown & AI Labs');
   assert.equal(getSmartCityDistrictAt(-118, -605), 'Autonomous Factories & Recycling');
   assert.equal(getSmartCityDistrictAt(-60, -540), 'Renewable Energy & Drone Hub');
-  assert.equal(getMegaWorldDistrictAt(-120, -525), 'Smart City Downtown & AI Labs');
+  const scWorldPt = shiftCoord(-120, -525, 'smartCity');
+  assert.equal(getMegaWorldDistrictAt(scWorldPt.x, scWorldPt.z), 'Smart City Downtown & AI Labs');
 });
 
 test('Expanded catalog & dome specs: 30 robots, 18 drones inside dome, 2 automatic gates, 6 POIs, 2 repair bays', () => {

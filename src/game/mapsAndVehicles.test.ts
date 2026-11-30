@@ -20,7 +20,11 @@ import { HOSPITAL_ELEVATOR_INFO } from './newCityDistrict';
 import { MAIN_SCREEN_VIDEO_URL } from './lobbyConfig';
 import { buildDigitalBikeMesh, VehicleManager, VEHICLE_SPECS } from './vehicles';
 import { NPC_ROLE_CATALOG } from './simulatorSystems';
+import fs from 'node:fs';
+import path from 'node:path';
 import { createOrganicBoulderGeometry, fbm2D, ridged2D } from './realisticWorld';
+import { VEHICLE_GLB_KINDS } from './vehicleGlbLoader';
+import { REORG_LOBBY_STAGE, REORG_WORLD_BOUNDS } from './worldDistrictLayout';
 
 test('isOpenWorldMap and getMapPois support simulator_city mega world', () => {
   const mapId: MapId = 'simulator_city';
@@ -270,6 +274,55 @@ test('VehicleManager emits R/N/1..5 gears, frontWheelSteerPivots, and raised dri
 
 test('NPC_ROLE_CATALOG preserves all 30 simulator roles', () => {
   assert.equal(NPC_ROLE_CATALOG.length, 30);
+});
+
+test('Reorganized open world chunked GLB (<16 MiB/chunk) and all 30 realistic vehicle GLBs exist on disk with valid lobby stage bounds', async () => {
+  const manifestPath = path.resolve(process.cwd(), 'public/assets/world/reorganized_open_world_v1.chunks.json');
+  assert.equal(fs.existsSync(manifestPath), true, 'Missing reorganized_open_world_v1.chunks.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
+    format: string;
+    chunks: string[];
+    totalRawBytes: number;
+  };
+  assert.equal(manifest.format, 'gzip-glb');
+  assert.ok(manifest.chunks.length >= 2, 'World GLB should be split into proxy-safe chunks');
+
+  const chunkBuffers: Buffer[] = [];
+  for (const rel of manifest.chunks) {
+    const cleanRel = rel.replace(/^\.\//, 'public/');
+    const chunkPath = path.resolve(process.cwd(), cleanRel);
+    assert.equal(fs.existsSync(chunkPath), true, `Missing world chunk: ${chunkPath}`);
+    const buf = fs.readFileSync(chunkPath);
+    assert.ok(buf.byteLength < 16 * 1024 * 1024, `Chunk ${rel} must stay under 16 MiB proxy limit`);
+    chunkBuffers.push(buf);
+  }
+
+  const gzStream = new Blob([Buffer.concat(chunkBuffers)]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const rawWorld = Buffer.from(await new Response(gzStream).arrayBuffer());
+  assert.equal(rawWorld.byteLength, manifest.totalRawBytes);
+  assert.equal(rawWorld.subarray(0, 4).toString('utf8'), 'glTF', 'Decompressed world must be valid glTF binary');
+
+  assert.equal(VEHICLE_GLB_KINDS.length, 30);
+  for (const kind of VEHICLE_GLB_KINDS) {
+    assert.ok(VEHICLE_SPECS[kind], `VEHICLE_SPECS missing for GLB kind ${kind}`);
+    const vPath = path.resolve(process.cwd(), `public/assets/vehicles/${kind}_realistic.glb`);
+    assert.equal(fs.existsSync(vPath), true, `Missing vehicle GLB: ${vPath}`);
+  }
+
+  assert.ok(
+    REORG_LOBBY_STAGE.soldierX >= REORG_WORLD_BOUNDS.minX &&
+      REORG_LOBBY_STAGE.soldierX <= REORG_WORLD_BOUNDS.maxX &&
+      REORG_LOBBY_STAGE.soldierZ >= REORG_WORLD_BOUNDS.minZ &&
+      REORG_LOBBY_STAGE.soldierZ <= REORG_WORLD_BOUNDS.maxZ,
+    'Lobby soldier stage must sit inside REORG_WORLD_BOUNDS',
+  );
+  assert.ok(
+    REORG_LOBBY_STAGE.bikeX >= REORG_WORLD_BOUNDS.minX &&
+      REORG_LOBBY_STAGE.bikeX <= REORG_WORLD_BOUNDS.maxX &&
+      REORG_LOBBY_STAGE.bikeZ >= REORG_WORLD_BOUNDS.minZ &&
+      REORG_LOBBY_STAGE.bikeZ <= REORG_WORLD_BOUNDS.maxZ,
+    'Lobby showcase bike must sit inside REORG_WORLD_BOUNDS',
+  );
 });
 
 

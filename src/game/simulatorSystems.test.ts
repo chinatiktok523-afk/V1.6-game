@@ -146,15 +146,23 @@ import {
   unifiedSimulatorGroundHeight,
 } from './unifiedSimulatorArena';
 import { VEHICLE_SPECS } from './vehicles';
+import { shiftCoord } from './worldDistrictLayout';
 
 test('getMegaWorldDistrictAt maps all unified mega-world regions including Dropzone & Festival', () => {
-  assert.equal(getMegaWorldDistrictAt(0, 0), 'Central Resort & Mall Hub');
-  assert.equal(getMegaWorldDistrictAt(-160, -160), 'Paradise Valley & Snow Slopes');
-  assert.equal(getMegaWorldDistrictAt(160, -160), 'Metro Stadium & Rail Hub');
-  assert.equal(getMegaWorldDistrictAt(-160, 160), 'Paris Seine & Iron Tower');
-  assert.equal(getMegaWorldDistrictAt(160, 160), 'Residential Suburb & Gardens');
-  assert.equal(getMegaWorldDistrictAt(186, 36), 'Dropzone Compound & Base');
-  assert.equal(getMegaWorldDistrictAt(84, 86), 'Festival Amusement Park');
+  const c0 = shiftCoord(0, 0, 'apexBay');
+  const pv = shiftCoord(-160, -160, 'apexBay');
+  const ms = shiftCoord(160, -160, 'apexBay');
+  const ps = shiftCoord(-160, 160, 'apexBay');
+  const rs = shiftCoord(160, 160, 'apexBay');
+  const dz = shiftCoord(186, 36, 'apexBay');
+  const fv = shiftCoord(84, 86, 'apexBay');
+  assert.equal(getMegaWorldDistrictAt(c0.x, c0.z), 'Central Resort & Mall Hub');
+  assert.equal(getMegaWorldDistrictAt(pv.x, pv.z), 'Paradise Valley & Snow Slopes');
+  assert.equal(getMegaWorldDistrictAt(ms.x, ms.z), 'Metro Stadium & Rail Hub');
+  assert.equal(getMegaWorldDistrictAt(ps.x, ps.z), 'Paris Seine & Iron Tower');
+  assert.equal(getMegaWorldDistrictAt(rs.x, rs.z), 'Residential Suburb & Gardens');
+  assert.equal(getMegaWorldDistrictAt(dz.x, dz.z), 'Dropzone Compound & Base');
+  assert.equal(getMegaWorldDistrictAt(fv.x, fv.z), 'Festival Amusement Park');
 });
 
 test('Unified Mega-World keeps avenues flat and elevates Snow Mountain slope smoothly', () => {
@@ -392,11 +400,16 @@ test('GANG_BOSS_CATALOG defines all 7 unique named bosses with stronger boss HP'
 });
 
 test('getMegaWorldDistrictAt maps all 5 Grand East Island districts across Red Suspension Bridge', () => {
-  assert.equal(getMegaWorldDistrictAt(975, 0), 'East Ring Metropolis');
-  assert.equal(getMegaWorldDistrictAt(1275, -190), 'International Airport');
-  assert.equal(getMegaWorldDistrictAt(1285, 188), 'Grand Royal Castle');
-  assert.equal(getMegaWorldDistrictAt(955, 228), 'Grand Chinatown');
-  assert.equal(getMegaWorldDistrictAt(1340, -10), 'Isometric Valley & Mountains');
+  const ring = shiftCoord(975, 0, 'grandEast');
+  const airport = shiftCoord(1275, -190, 'grandEast');
+  const castle = shiftCoord(1285, 188, 'grandEast');
+  const chinatown = shiftCoord(955, 228, 'grandEast');
+  const valley = shiftCoord(1340, -10, 'grandEast');
+  assert.equal(getMegaWorldDistrictAt(ring.x, ring.z), 'East Ring Metropolis');
+  assert.equal(getMegaWorldDistrictAt(airport.x, airport.z), 'International Airport');
+  assert.equal(getMegaWorldDistrictAt(castle.x, castle.z), 'Grand Royal Castle');
+  assert.equal(getMegaWorldDistrictAt(chinatown.x, chinatown.z), 'Grand Chinatown');
+  assert.equal(getMegaWorldDistrictAt(valley.x, valley.z), 'Isometric Valley & Mountains');
 });
 
 import { getIsometricRiverZ, EAST_RING_CENTER_X, EAST_RING_CENTER_Z, EAST_RING_INNER_R, EAST_RING_OUTER_R } from './grandEastCity';
