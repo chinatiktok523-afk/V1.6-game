@@ -182,12 +182,14 @@ test('Hardware Acceleration defaults enabled and resolves cleanly in Graphics Pr
 test('Android/mobile pixel ratio cap and shadow stride scale cleanly for crisp High quality and smooth FPS', () => {
   const mobileHigh = computeOptimalPixelRatio('high', 3, false, true, 0, true);
   const desktopHigh = computeOptimalPixelRatio('high', 3, false, false, 0, true);
-  assert.equal(mobileHigh, 1.85, 'Mobile high preset renders crisp 1.85x DPR for sharp visuals');
+  // Mobile High is capped at 1.4x DPR: enough for crisp visuals while keeping
+  // GPU fill-rate within the 45+ FPS budget on Android devices.
+  assert.equal(mobileHigh, 1.4, 'Mobile high preset renders crisp 1.4x DPR within FPS budget');
   assert.equal(desktopHigh, 2.0, 'Desktop high preset preserves sharp 2.0x DPR');
 
   const mobileTier2 = computeOptimalPixelRatio('high', 3, false, true, 2, true);
   assert.ok(mobileTier2 < mobileHigh, 'Adaptive Tier 2 dynamically trims fill-rate to recover FPS');
-  assert.ok(mobileTier2 >= 1.65, 'High preset retains crisp resolution even under Adaptive Tier 2');
+  assert.ok(mobileTier2 >= 0.95, 'Tier 2 still renders readable resolution on mobile');
 
   assert.equal(computeShadowUpdateStride(true, true, 0), 2);
   assert.equal(computeShadowUpdateStride(true, true, 1), 3);
@@ -215,4 +217,3 @@ test('GitHub APK workflow and Android config enforce hardware acceleration, offl
   const manifest = fs.readFileSync(path.resolve(process.cwd(), 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.match(manifest, /android:hardwareAccelerated="true"/);
 });
-
