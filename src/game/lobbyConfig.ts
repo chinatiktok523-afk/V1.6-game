@@ -203,21 +203,25 @@ export function computeOptimalPixelRatio(
   if (preset === 'low') {
     base = Math.min(safeDpr, isMobileDevice ? 0.82 : 0.88);
   } else if (preset === 'high') {
-    base = Math.min(safeDpr, isMobileDevice ? 1.85 : 2.0);
+    // Highest resolution stays near-native on capable desktop GPUs, but is
+    // capped for mobile fill-rate so the GPU can actually hold 45+ FPS.
+    base = Math.min(safeDpr, isMobileDevice ? 1.4 : 2.0);
   } else {
     base = Math.min(safeDpr, isMobileDevice ? 1.15 : 1.35);
   }
+  // Tier multipliers give the adaptive governor real headroom: tier drops must
+  // cut fill-rate sharply enough to recover >=45 FPS within one 1.4s window.
   const tierMul =
     preset === 'high'
       ? adaptiveTier === 2
-        ? 0.9
+        ? 0.72
         : adaptiveTier === 1
-          ? 0.95
+          ? 0.85
           : 1.0
       : adaptiveTier === 2
-        ? 0.82
+        ? 0.7
         : adaptiveTier === 1
-          ? 0.91
+          ? 0.85
           : 1.0;
   const hwBonus = hardwareAcceleration ? 1.0 : 0.9;
   return Math.round(Math.max(0.7, base * tierMul * hwBonus) * 100) / 100;
